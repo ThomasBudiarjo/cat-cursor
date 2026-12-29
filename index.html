@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kucingku</title>
+<style>
+	:root { --ink: #26302b; --soft: #5d6a63; --line: #c3cec7; --accent: #1f6f54; }
+	* { box-sizing: border-box; }
+	html, body { height: 100%; margin: 0; }
+	body { background: #dbe5de; color: var(--ink); font: 15px/1.45 ui-rounded, "Nunito", system-ui, sans-serif; overflow: hidden; }
+	#stage { position: fixed; inset: 0; touch-action: none; }
+	canvas { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 5; will-change: transform; }
+	.thump { position: fixed; z-index: 4; width: 0; height: 0; pointer-events: none; animation: thump .38s ease-out both; }
+	.thump svg { position: absolute; width: calc(60px * var(--s)); height: calc(60px * var(--s)); transform: translate(-50%, -50%); overflow: visible; fill: none; stroke: #2c4a3e; stroke-width: 1.8; stroke-linecap: round; }
+	@keyframes thump { from { opacity: .85; transform: scale(.65); } 40% { opacity: .75; } to { opacity: 0; transform: scale(1.25); } }
+	html { cursor: var(--cursor, auto); }
+	#panel { cursor: auto; }
+	#item { position: fixed; left: -16px; top: -16px; width: 32px; height: 32px; z-index: 4; pointer-events: none; display: none; }
+	.own.flat #item, .own.touch #item { display: block; }
+	.own.flat { cursor: none; }
+	#cursors label { display: inline-flex; align-items: center; gap: 6px; }
+	#cursors img { width: 20px; height: 20px; }
+	.z { position: fixed; z-index: 6; pointer-events: none; font: 700 15px ui-rounded, system-ui, sans-serif; color: #48665a; animation: z 2.6s ease-out both; }
+	@keyframes z { 0% { opacity: 0; transform: none; } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(18px, -44px) scale(1.7); } }
+	header { position: fixed; left: 28px; top: 24px; max-width: 320px; pointer-events: none; }
+	h1 { margin: 0 0 4px; font-size: 30px; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+	header p { margin: 0; color: var(--soft); }
+	details { position: fixed; right: 20px; top: 20px; width: 300px; max-height: calc(100% - 40px); overflow: auto; background: #f8faf8; border: 1px solid var(--line); border-radius: 12px; z-index: 3; }
+	summary { padding: 12px 16px; font-weight: 700; cursor: pointer; }
+	form { padding: 0 16px 14px; display: grid; gap: 10px; }
+	fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+	legend, .lab { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--soft); display: block; }
+	input[type=text] { width: 100%; font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; }
+	input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+	.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+	.opts button, .opts label { font: inherit; font-size: 13px; min-height: 32px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+	.opts button:hover, .opts label:hover { border-color: var(--accent); }
+	.opts label:has(:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.opts input { position: absolute; opacity: 0; pointer-events: none; }
+	.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+	.cols label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+	.cols label[hidden] { display: none; }
+	input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+	:focus-visible, .opts label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+	@media (max-width: 640px) {
+		header { left: 18px; top: 16px; right: 18px; }
+		details { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 56%; }
+	}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<header><h1 id="title"></h1><p id="hint">Gerakkan mouse, dia ikut. Klik, dia menginjak kursornya. Diamkan, dia tidur.</p></header>
+<details id="panel" open>
+	<summary>Atur kucingmu</summary>
+	<form id="form" autocomplete="off">
+		<label><span class="lab">Nama</span><input type="text" name="name" maxlength="24" placeholder="Nama kucingmu"></label>
+		<fieldset><legend>Kucingmu</legend><div class="opts" id="mine"></div></fieldset>
+		<fieldset><legend>Kursor</legend><div class="opts" id="cursors"></div></fieldset>
+		<fieldset><legend>Contoh lain</legend><div class="opts" id="presets"></div></fieldset>
+		<fieldset><legend>Corak</legend><div class="opts">
+			<label><input type="radio" name="pattern" value="solid">Polos</label>
+			<label><input type="radio" name="pattern" value="tabby">Loreng</label>
+			<label><input type="radio" name="pattern" value="patch">Belang</label>
+			<label><input type="radio" name="pattern" value="point">Siam</label>
+		</div></fieldset>
+		<fieldset><legend>Warna</legend><div class="cols">
+			<label><input type="color" name="base">Bulu</label>
+			<label><input type="color" name="eye">Mata</label>
+			<label data-for="tabby patch point"><input type="color" name="mark">Corak</label>
+			<label data-for="patch"><input type="color" name="mark2">Corak 2</label>
+			<label><input type="color" name="nose">Hidung</label>
+		</div></fieldset>
+		<fieldset><legend>Ciri khas</legend><div class="opts">
+			<label><input type="checkbox" name="muzzle">Moncong putih</label>
+			<label><input type="checkbox" name="bib">Dada putih</label>
+			<label><input type="checkbox" name="socks">Kaki putih</label>
+			<label><input type="checkbox" name="bob">Ekor pendek</label>
+			<label><input type="checkbox" name="fluff">Bulu panjang</label>
+		</div></fieldset>
+		<label><span class="lab">Ukuran</span><input type="range" name="size" min="0.7" max="2.2" step="0.05"></label>
+	</form>
+</details>
+<img id="item" alt="">
+<canvas id="c"></canvas>
+<script>
+{
+// ---------- Karakter ----------
+const PLAIN = { warm: '', fluff: 0.15, bell: '', muzzle: false, bib: false, socks: false, bob: false, small: false, lid: 0 }
+const MINE = {
+	'Si Loreng': { ...PLAIN, pattern: 'tabby', base: '#7f6446', mark: '#1d1510', mark2: '#1d1510', warm: '#a9753f', eye: '#cfa23a', nose: '#a65f49', fluff: 1, bell: '#e0338a', muzzle: true, lid: 0.35 },
+	'Si Hitam': { ...PLAIN, pattern: 'solid', base: '#29262a', mark: '#151316', mark2: '#151316', eye: '#cfd24a', nose: '#4a3a3c', fluff: 0, bell: '#d6a93c', muzzle: true, bib: true, socks: true, small: true, lid: 0.4 },
+}
+const PRESETS = {
+	'Oren': { ...PLAIN, pattern: 'tabby', base: '#eea253', mark: '#c9702a', mark2: '#3b3533', eye: '#b9a130', nose: '#d9837c', muzzle: true, bib: true },
+	'Tuxedo': { ...PLAIN, pattern: 'solid', base: '#35343a', mark: '#1f1e23', mark2: '#1f1e23', eye: '#a9bd4a', nose: '#d9908c', muzzle: true, bib: true, socks: true },
+	'Belang tiga': { ...PLAIN, pattern: 'patch', base: '#f6efe3', mark: '#df8f45', mark2: '#403a3b', eye: '#93a546', nose: '#dd8d88', bob: true },
+	'Abu loreng': { ...PLAIN, pattern: 'tabby', base: '#a3a19b', mark: '#5a5855', mark2: '#3b3533', eye: '#9fb04c', nose: '#c27f78', muzzle: true },
+	'Siam': { ...PLAIN, pattern: 'point', base: '#ead9c0', mark: '#5b463d', mark2: '#3b3533', eye: '#5a9fd4', nose: '#40322e' },
+}
+// ---------- Kursor: gambar 32x32, titik klik di tengah ----------
+const CURSORS = {
+	arrow: ['Panah', ''],
+	circle: ['Lingkaran', '<circle cx="16" cy="16" r="8" fill="#e5533d" stroke="#fff" stroke-width="3"/>'],
+	fish: ['Ikan', '<g stroke="#fff" stroke-width="5" stroke-linejoin="round"><path d="M21 16l8-7v14z"/><ellipse cx="13.5" cy="16" rx="10.5" ry="7"/></g><path d="M21 16l8-7v14z" fill="#3f86a8"/><ellipse cx="13.5" cy="16" rx="10.5" ry="7" fill="#5fb0cf"/><path d="M4.500 19c4 5 14 5 18 0-5 1.500-13 1.500-18 0z" fill="#d9eff5"/><path d="M11 11.500c2 2.500 2 6.500 0 9" fill="none" stroke="#3f86a8" stroke-width="1.5" stroke-linecap="round"/><circle cx="7.5" cy="14.5" r="1.5" fill="#1d2b33"/>'],
+	chicken: ['Ayam', '<g stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M18 18l7 7"/><circle cx="26.5" cy="24" r="1.5"/><circle cx="24" cy="26.5" r="1.5"/><ellipse cx="13" cy="13" rx="9.5" ry="7.5" transform="rotate(45 13 13)"/></g><path d="M17 17l8 8" stroke="#f3e6cf" stroke-width="3.5" stroke-linecap="round"/><circle cx="26.5" cy="24" r="2.300" fill="#f3e6cf"/><circle cx="24" cy="26.5" r="2.300" fill="#f3e6cf"/><ellipse cx="13" cy="13" rx="9.5" ry="7.5" transform="rotate(45 13 13)" fill="#c3702c"/><path d="M7.500 12c.5-3 2.500-4.500 5-4.5" fill="none" stroke="#eba85c" stroke-width="2.200" stroke-linecap="round"/>'],
+	yarn: ['Benang', '<g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M20 24c3 3 6 3 9 1"/></g><circle cx="15" cy="15" r="13" fill="#fff"/><path d="M19 24c4 3 7 3 10 1" fill="none" stroke="#c23f72" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="15" r="11" fill="#e0588a"/><g fill="none" stroke="#a92f5e" stroke-width="1.5" stroke-linecap="round"><path d="M5.500 11c6-3 13-1 18 5M4.500 16c6-3 12-1 16 6M9 6.500c6-1 12 2 15.500 7M20 6c-6 3-10 10-9 18"/></g>'],
+	mouse: ['Tikus', '<g stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M24 20c5 0 6-4 4-7"/><path d="M3 20c2-7 8-10 14-10 5 0 8 5 8 11z"/><circle cx="12.5" cy="10.5" r="3.5"/></g><path d="M24 20c5 0 6-4 4-7" fill="none" stroke="#d98b8b" stroke-width="2" stroke-linecap="round"/><path d="M3 20c2-7 8-10 14-10 5 0 8 5 8 11z" fill="#8f959c"/><circle cx="12.5" cy="10.5" r="3.5" fill="#8f959c"/><circle cx="12.5" cy="10.5" r="1.900" fill="#e6b0b0"/><circle cx="8.5" cy="16" r="1.300" fill="#1f2326"/><circle cx="3.5" cy="19.5" r="1.5" fill="#d97b7b"/>'],
+}
+const cursorURL = (id) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${CURSORS[id][1]}</svg>`)
+
+const KEY = 'kucingku3'
+let coat = { name: '', size: 1.3, cursor: 'arrow', ...MINE['Si Loreng'] }
+try {
+	const old = JSON.parse(localStorage.getItem('kucingku2') || '{}')
+	if (old.base === MINE['Si Hitam'].base) coat = { ...coat, ...MINE['Si Hitam'] }
+	coat.name = old.name || ''; coat.size = old.size || coat.size
+} catch {}
+try { coat = { ...coat, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch {}
+
+// ---------- Vektor. X kanan, Y ke arah penonton, Z atas ----------
+const { sin, cos, PI, hypot, abs, min, max, exp, atan2, sqrt } = Math
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const norm = (a) => { const n = hypot(...a) || 1; return [a[0] / n, a[1] / n, a[2] / n] }
+const mix = (a, b, t) => a + (b - a) * t
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
+const clamp = (v, a, b) => max(a, min(b, v))
+const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
+const wrap = (a) => atan2(sin(a), cos(a))
+const ease = (rate, dt) => 1 - exp(-rate * dt)
+
+const PITCH = 0.5, SP = sin(PITCH), CP = cos(PITCH)
+const UP = [0, 0, 1], VIEW = [0, CP, SP], SCREEN_UP = [0, -SP, CP]
+const proj = (p) => [p[0], p[1] * SP - p[2] * CP]
+
+// ---------- Pose: [maju, tinggi] tiap bagian, [maju, samping, tinggi] tiap telapak ----------
+const POSES = {
+	stand: { pelvis: [-15, 21], chest: [12, 22], head: [24, 39], hind: [-16, 7, 3], front: [13, 6, 3] },
+	sit: { pelvis: [-9, 13], chest: [3, 25], head: [9, 46], hind: [2, 12, 3], front: [12, 5, 3] },
+	lie: { pelvis: [-15, 12], chest: [10, 13], head: [21, 28], hind: [-5, 13, 3], front: [22, 6, 3] },
+	sleep: { pelvis: [-12, 12], chest: [8, 11], head: [18, 14], hind: [0, 12, 3], front: [16, 7, 3] },
+}
+const SLEEP_BEND = 9
+const LEGS = [
+	{ id: 'bl', front: false, side: 1, walk: 0, run: 0 },
+	{ id: 'fl', front: true, side: 1, walk: 0.25, run: 0.5 },
+	{ id: 'br', front: false, side: -1, walk: 0.5, run: 0.12 },
+	{ id: 'fr', front: true, side: -1, walk: 0.75, run: 0.62 },
+]
+
+const panel = document.getElementById('panel')
+const mouse = { x: innerWidth * 0.42, y: innerHeight * 0.5 }
+const cat = {
+	x: innerWidth * 0.3, y: innerHeight * 0.68, vx: 0, vy: 0, heading: 1, turn: 0, phase: 0, going: false, face: 0.93, wait: 0, walk: null,
+	idle: 0, w: { stand: 1, sit: 0, lie: 0, sleep: 0 }, gaze: [0, 1, 0], stomps: [], paw: 1, blinkAt: 2, zAt: 0,
+}
+
+// ---------- Perilaku ----------
+const FOLLOW = 24 // pegas teredam kritis: 90% jarak tertutup dalam sekitar 0,16 detik
+// Injakan: telapak diangkat, dihentakkan ke kursor, ditahan selama tombol ditekan, lalu ditarik.
+const LIFT = 0.065, HIT = 0.12, HOLD = 0.09, BACK = 0.2
+const REST_GAP = 37, STOMP_GAP = 29 // jarak kursor di depan kucing, di lantai
+// Arah duduk yang benar: wajah terlihat, dari serong kiri sampai serong kanan.
+const FRONT = [0.52, PI - 0.52], OFF = 0.6, PAUSE = 0.4
+const WALK = 95, RADIUS = 17 // laju dan jari-jari belok saat berjalan memutar, dalam satuan kucing
+// Jalur terpendek yang hanya maju dan berbelok (Dubins), dari pose a ke pose b: [x, y, arah].
+// Hasilnya tiga potong [belokan, panjang]; belokan 1, -1, atau 0 untuk lurus.
+function curves(a, b) {
+	const mod = (v) => ((v % (2 * PI)) + 2 * PI) % (2 * PI)
+	const dx = b[0] - a[0], dy = b[1] - a[1], D = hypot(dx, dy) / RADIUS, th = atan2(dy, dx), A = mod(a[2] - th), B = mod(b[2] - th)
+	const sa = sin(A), sb = sin(B), ca = cos(A), cb = cos(B), c = cos(A - B), out = []
+	const put = (turns, t, p, q) => out.push([[turns[0], mod(t) * RADIUS], [turns[1], p * RADIUS], [turns[2], mod(q) * RADIUS]])
+	for (const k of [1, -1]) {
+		// k = -1 adalah cermin dari k = 1.
+		const same = 2 + D * D - 2 * c + 2 * D * k * (sa - sb)
+		if (same >= 0) { const w = atan2(cb - ca, D + k * (sa - sb)); put([k, 0, k], w - k * A, sqrt(same), k * B - w) }
+		const swap = D * D - 2 + 2 * c + 2 * D * k * (sa + sb)
+		if (swap >= 0) { const p = sqrt(swap), w = atan2(-ca - cb, D + k * (sa + sb)) - atan2(-2, p); put([k, 0, -k], w - k * A, p, w - k * B) }
+		const tri = (6 - D * D + 2 * c - 2 * D * k * (sa - sb)) / 8
+		if (abs(tri) <= 1) { const p = 2 * PI - Math.acos(tri), t = mod(-k * A + atan2(cb - ca, D + k * (sa - sb)) + p / 2); put([k, -k, k], t, p, k * (B - A) - t + p) }
+	}
+	return out
+}
+function along(a, path, s) {
+	let [x, y, h] = a
+	for (const [k, len] of path) {
+		const l = clamp(s, 0, len); s -= len
+		if (k) { const h2 = h + k * l / RADIUS; x += k * RADIUS * (sin(h2) - sin(h)); y -= k * RADIUS * (cos(h2) - cos(h)); h = h2 }
+		else { x += cos(h) * l; y += sin(h) * l }
+	}
+	return [x, y, h]
+}
+function press(s, now) {
+	const t = now - s.t, end = max(s.t + HIT + HOLD, s.up)
+	return {
+		reach: smooth(t, 0, HIT) * (1 - smooth((now - end) / BACK, 0, 1)),
+		lift: t < LIFT ? smooth(t, 0, LIFT) : 1 - clamp((t - LIFT) / (HIT - LIFT), 0, 1) ** 2,
+		back: sin(PI * clamp((now - end) / BACK, 0, 1)),
+		hit: t < HIT ? 0 : exp(-(t - HIT) * 13),
+		over: now > end + BACK,
+	}
+}
+function step(dt, now) {
+	const S = coat.size, m = 48 * S
+	// Panel yang terbuka jadi batas, supaya kucing tidak menutupi pengaturannya.
+	const box = panel.getBoundingClientRect(), narrow = innerWidth <= 640
+	const right = panel.open && !narrow ? box.left : innerWidth, bottom = panel.open && narrow ? box.top : innerHeight
+	// Di dekat tepi, kucing harus duduk di sisi yang masih muat.
+	const lo = mouse.x < m * 2 ? PI - 1.3 : FRONT[0], hi = mouse.x > right - m * 2 ? 1.3 : FRONT[1]
+	const front = (a) => clamp(sin(a) < 0 ? (cos(a) > 0 ? lo : hi) : a, min(lo, hi), max(lo, hi))
+	const stomp = cat.stomps.at(-1), down = stomp && now < max(stomp.t + HIT + HOLD, stomp.up)
+	const spot = (a) => { // tempat duduk dengan kursor di lantai tepat di depan kaki
+		const gap = (down ? STOMP_GAP : REST_GAP) * S, x = mouse.x - cos(a) * gap, y = mouse.y - sin(a) * gap * SP
+		return down ? [x, y] : [clamp(x, m, right - m), clamp(y, 62 * S, bottom - 14 * S)]
+	}
+	if (cat.walk && (down || hypot(mouse.x - cat.walk.mx, mouse.y - cat.walk.my) > 14 * S)) cat.walk = null
+	if (!cat.walk) {
+		// Selama masih jauh, arah duduk mengikuti arah datangnya, jadi jarang perlu memutar.
+		const a = atan2((mouse.y - cat.y) / SP, mouse.x - cat.x)
+		const upright = sin(a) < 0 && abs(cos(a)) < 0.35
+		cat.face = front(cat.going && cat.far && !upright ? a : cat.face)
+	}
+	const [tx, ty] = spot(cat.face)
+
+	// Posisi mengejar kursor langsung dan tidak menunggu badan berbelok.
+	const ex = cat.x - tx, ey = cat.y - ty, d = hypot(ex, ey)
+	cat.far = d > 45 * S
+	if (!cat.walk && (d > 14 * S || down)) cat.going = true
+	if (stomp && !stomp.near) { stomp.t = now; stomp.near = d < 26 * S } // masih jauh: lari dulu, baru injak
+	if (!down && d < 2 && hypot(cat.vx, cat.vy) < 25) cat.going = false
+	const F = down && stomp.near ? 48 : FOLLOW, k = exp(-F * dt)
+	if (cat.going) {
+		const ax = cat.vx + F * ex, ay = cat.vy + F * ey
+		cat.x = tx + (ex + ax * dt) * k; cat.vx = (cat.vx - F * ax * dt) * k
+		cat.y = ty + (ey + ay * dt) * k; cat.vy = (cat.vy - F * ay * dt) * k
+	} else { cat.vx *= k; cat.vy *= k }
+
+	// Berhenti membelakangi: diam sebentar, lalu berjalan memutar ke arah duduk yang benar.
+	const wrong = abs(wrap(cat.face - cat.heading)) > OFF
+	cat.wait = !cat.going && !stomp && !cat.walk && wrong ? cat.wait + dt : 0
+	if (cat.wait > PAUSE) {
+		const from = [cat.x / S, cat.y / S / SP, cat.heading]
+		let best = Infinity
+		for (let i = 0; i <= 6; i++) {
+			const face = mix(min(lo, hi), max(lo, hi), i / 6), [x, y] = spot(face)
+			for (const path of curves(from, [x / S, y / S / SP, face])) {
+				const len = path.reduce((n, c) => n + c[1], 0)
+				let cost = len
+				for (let q = 0.1; q < 1; q += 0.1) { // hindari jalur yang keluar layar
+					const [px, py] = along(from, path, len * q)
+					if (px * S < m * 0.6 || px * S > right - m * 0.6 || py * S * SP < 50 * S || py * S * SP > bottom - 6 * S) cost += 60
+				}
+				if (cost < best) { best = cost; cat.walk = { from, path, len, face, s: 0, mx: mouse.x, my: mouse.y } }
+			}
+		}
+		cat.face = cat.walk.face
+	}
+	if (cat.walk) {
+		const w = cat.walk, v = min(WALK, 25 + w.s * 6, 25 + (w.len - w.s) * 5)
+		w.s = min(w.len, w.s + v * dt)
+		const [x, y, h] = along(w.from, w.path, w.s)
+		cat.x = x * S; cat.y = y * S * SP; cat.vx = cos(h) * v * S; cat.vy = sin(h) * v * S * SP
+		if (w.s >= w.len) cat.walk = null
+	}
+
+	const gx = cat.vx, gy = cat.vy / SP, speed = hypot(gx, gy), u = speed / S
+	const travel = cat.going && u > 35 && (d > 12 * S || !stomp) // mundur selangkah tidak perlu berbalik badan
+	// Badan hanya berbelok sambil bergerak, atau saat menerkam karena diklik.
+	const want = travel || cat.walk ? atan2(gy, gx) : down ? cat.face : cat.heading
+	const err = wrap(want - cat.heading)
+	const before = cat.heading
+	cat.heading = wrap(cat.heading + err * (cat.walk ? 1 : ease(travel ? 20 : 26, dt)))
+	cat.turn = mix(cat.turn, wrap(cat.heading - before) / dt, ease(20, dt))
+
+	cat.run = mix(cat.run ?? 0, smooth(u, 150, 420), ease(16, dt))
+	cat.cycle = mix(42, 100, cat.run)
+	cat.stance = mix(26, 38, cat.run)
+	const moving = clamp(u / 45 + abs(cat.turn) / 3, 0, 1)
+	cat.moving = mix(cat.moving ?? 0, moving, ease(moving ? 26 : 12, dt))
+	cat.phase += min(4.5, u / cat.cycle + (cat.walk ? 0 : abs(cat.turn) * 0.25)) * dt
+
+	cat.idle = cat.going || stomp || cat.walk || wrong ? 0 : cat.idle + dt
+	const pose = cat.idle > 13 ? 'sleep' : cat.idle > 7 ? 'lie' : cat.idle > 0.3 ? 'sit' : 'stand'
+	let sum = 0
+	for (const n in cat.w) { cat.w[n] += ((n === pose ? 1 : 0) - cat.w[n]) * ease(stomp ? 30 : cat.going ? 18 : 6, dt); sum += cat.w[n] }
+	for (const n in cat.w) cat.w[n] /= sum
+
+	for (const s of cat.stomps) if (!s.hit && now - s.t >= HIT) { s.hit = true; thump() }
+	cat.stomps = cat.stomps.filter((s) => !press(s, now).over)
+	if (now > cat.blinkAt + 0.16) cat.blinkAt = now + 1.5 + Math.random() * 4
+	if (cat.w.sleep > 0.9 && now > cat.zAt) { cat.zAt = now + 1.3; snore() }
+}
+
+// ---------- Rangka ----------
+function solve(dt, now) {
+	const S = coat.size, f = [cos(cat.heading), sin(cat.heading), 0], l = cross(UP, f)
+	const P = (a, b, c) => [f[0] * a + l[0] * b, f[1] * a + l[1] * b, c]
+	const B = (part, i) => { let v = 0; for (const k in cat.w) v += cat.w[k] * POSES[k][part][i]; return v }
+	const bend = cat.w.sleep * SLEEP_BEND
+	cat.air = (cat.air ?? 0) + mix(3, 1.8, cat.w.sleep) * dt
+	const breath = sin(cat.air) * 0.5
+	const go = cat.moving * (1 - cat.w.sit - cat.w.lie - cat.w.sleep), ph = cat.phase * PI * 2
+	const bob = go * mix(sin(ph * 2) * 0.9, sin(ph) * 3, cat.run)
+	const rock = go * cat.run * cos(ph) * 3
+
+	// Berat badan pindah ke telapak yang menginjak: dada dan kepala turun, pinggul naik.
+	const stomps = cat.stomps.map((s) => ({ ...s, ...press(s, now) }))
+	const top = (k) => max(0, ...stomps.map((s) => s[k]))
+	const lean = top('reach'), raise = max(0, ...stomps.map((s) => s.reach && s.lift)) * lean, thud = top('hit') * lean, low = lean * (1 - raise)
+	const pelvis = P(B('pelvis', 0) + lean * 3, 0, B('pelvis', 1) + bob - rock + low * 3.5)
+	const chest = P(B('chest', 0) + go * cat.run * 3 + low * 4, bend * 0.4, B('chest', 1) + bob + rock + breath * 0.4 + raise * 4 - low * 5 - thud * 3)
+	const head = P(B('head', 0) + go * cat.run * 5 + low * 3, bend, raise * 9 - low * 7 - thud * 5 + B('head', 1) + bob * 0.5 + rock * 0.6 - go * cat.run * 5 + breath)
+
+	// Arah pandang: ke kursor, dibatasi supaya leher tidak terpelintir.
+	const hs = proj(head)
+	const lx = mouse.x - (cat.x + hs[0] * S), ly = mouse.y - (cat.y + hs[1] * S)
+	const g0 = norm(add(add([lx, 0, 0], SCREEN_UP, -ly), VIEW, 60 * S))
+	const yaw = clamp(wrap(atan2(g0[1], g0[0]) - cat.heading), -1.1, 1.1) * (1 - go * 0.5)
+	const pit = clamp(Math.asin(clamp(g0[2], -1, 1)), -0.35 - lean * 0.2, 0.7) * (1 - go * 0.4)
+	const dir = (a, b) => P(cos(b) * cos(a), cos(b) * sin(a), sin(b))
+	const g = norm(mix3(dir(yaw, pit), dir(0.7, -0.15), cat.w.sleep))
+	cat.gaze = norm(mix3(cat.gaze, g, ease(18, dt)))
+	const h = cat.gaze, hl = norm(cross(UP, h)), hu = cross(h, hl)
+
+	const legs = LEGS.map((L) => {
+		const part = L.front ? 'front' : 'hind', root = L.front ? chest : pelvis
+		const hip = add(add(root, l, L.side * (L.front ? 5.5 : 6)), UP, L.front ? -4 : -3)
+		let paw = P(B(part, 0), L.side * B(part, 1) + (L.front ? bend * 0.6 : 0), B(part, 2))
+		const duty = cat.stance / cat.cycle, p = (((cat.phase + mix(L.walk, L.run, cat.run)) % 1) + 1) % 1
+		const a = p < duty ? 0.5 - p / duty : -0.5 + smooth(p, duty, 1)
+		const lift = p < duty ? 0 : sin(((p - duty) / (1 - duty)) * PI) * mix(6, 9, cat.run)
+		paw = mix3(paw, P(POSES.stand[part][0] + a * cat.stance, L.side * POSES.stand[part][1], 3 + lift), go)
+		let splat = 0
+		for (const s of stomps) if (s.leg === L.id) {
+			// Titik kursor di lantai, dalam satuan kucing; digeser sedikit supaya telapaknya pas di atas kursor.
+			const spot = [(s.x - cat.x) / S - f[0] * 1.3, (s.y - cat.y) / S / SP + 3 * CP / SP - f[1] * 1.3, 3 - s.hit * 0.7]
+			const up = s.near ? s.lift * smooth(s.reach, 0, 0.3) : 0
+			paw = add(add(add(mix3(paw, spot, s.reach), UP, up * 25 + s.back * 5), l, L.side * up * 11), f, up * 7)
+			splat = max(splat, s.reach * (0.12 + s.hit * 0.35))
+		}
+		// IK dua tulang.
+		const A = 13, C = 12.5
+		let to = add(paw, hip, -1), len = hypot(...to)
+		if (len > A + C - 0.3) { to = to.map((v) => v * (A + C - 0.3) / len); len = A + C - 0.3; paw = add(hip, to) }
+		const n = norm(to), cosA = clamp((A * A + len * len - C * C) / (2 * A * len || 1), -1, 1)
+		const hint = add(f.map((v) => v * (L.front ? -1 : 1)), l, L.side * 0.35)
+		const pole = norm(add(hint, n, -dot(hint, n)))
+		const knee = add(add(hip, n, A * cosA), pole, A * sqrt(1 - cosA * cosA))
+		return { ...L, splat, hip, knee, paw, toe: add(paw, f, 2.6) }
+	})
+
+	// Ekor: rantai ruas, tegak saat jalan, melingkar saat duduk dan tidur.
+	// Fase goyang dijumlahkan tiap frame, supaya ganti tempo tidak membuatnya melompat.
+	// Tiap ruas mengejar arahnya sendiri, makin ke ujung makin lambat, jadi ekor terseret halus.
+	const rest = cat.w.sit + cat.w.lie + cat.w.sleep, tail = [P(B('pelvis', 0) - 8, 0, B('pelvis', 1) + bob - rock + 2)]
+	cat.wag = (cat.wag ?? 0) + mix(4, 1.6, rest) * dt
+	cat.tail ??= []
+	for (let i = 0; i < 7; i++) {
+		const k = i / 6, sway = sin(cat.wag - i * 0.7) * mix(0.28, 0.1 + 0.22 * k, rest)
+		const elev = mix(mix(0.5 + k * 1.1, 0.35 - k * 0.2, cat.run * go), coat.bob ? 0.3 : -0.55 + k * 0.6, rest)
+		const y = sway + rest * (coat.bob ? k * 0.3 : k ** 0.7 * 2.7)
+		const aim = P(-cos(elev) * cos(y), cos(elev) * sin(y), sin(elev)), was = cat.tail[i] ?? { d: aim, v: [0, 0, 0] }
+		const w = mix(24, 11, k), v = add(was.v, add(aim, was.d, -1), w * w * dt).map((n) => n / (1 + w * dt) ** 2)
+		const seg = cat.tail[i] = { d: norm(add(was.d, v, dt)), v }
+		const q = add(tail[i], seg.d, coat.bob ? 1.7 : 7.4), low = 4 + coat.fluff * 2
+		q[2] = low + (q[2] - low + sqrt((q[2] - low) ** 2 + 4)) / 2 // lantai lembut
+		tail.push(q)
+	}
+	// Arah "atas" tiap ruas, diputar sesedikit mungkin dari ruas sebelumnya: tempat bulu menempel.
+	let side = l
+	const tailN = tail.map((p, i) => {
+		const a = norm(add(tail[min(i + 1, 7)], tail[max(i - 1, 0)], -1))
+		side = norm(add(side, a, -dot(side, a)))
+		return side
+	})
+	const mid = add(mix3(pelvis, chest, 0.5), UP, 1 + rest * 0.7)
+	return { f, l, h, hl, hu, pelvis, mid, chest, head, legs, tail, tailN, breath }
+}
+
+// ---------- Gambar: satu permukaan menyatu (signed distance field) di GPU ----------
+const W0 = 92, TOP = 104, BOT = 44 // kotak gambar di sekitar titik pijak, dalam satuan kucing
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uPx, uOpen, uFluff, uLid, uExcite;
+uniform vec4 uBody[4], uLeg[16], uTail[8], uBell, uTailB, uLegB, uBodyB, uWh[12];
+uniform vec3 uTailN[8], uEar[6], uF, uL, uH, uHL, uHU;
+uniform vec3 cBase, cMark, cMark2, cWarm, cEye, cNose, cBell;
+uniform float uTabby, uPatch, uPoint, uMuzzle, uBib, uSocks, uSmall, uDark, uWhA[2];
+out vec4 o;
+const vec3 V = vec3(0., ${CP}, ${SP}), SU = vec3(0., ${-SP}, ${CP});
+const vec3 WHITE = vec3(1., .975, .94);
+
+float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+	vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+// Kapsul dengan jari-jari berubah; y = posisi sepanjang ruas.
+vec2 cap(vec3 p, vec4 a, vec4 b) { vec3 pa = p - a.xyz, ba = b.xyz - a.xyz; float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return vec2(length(pa - ba * h) - mix(a.w, b.w, h), h); }
+float tri(vec3 p, vec3 a, vec3 b, vec3 c) {
+	vec3 ba = b - a, pa = p - a, cb = c - b, pb = p - b, ac = a - c, pc = p - c, n = cross(ba, ac);
+	return sqrt((sign(dot(cross(ba, n), pa)) + sign(dot(cross(cb, n), pb)) + sign(dot(cross(ac, n), pc)) < 2.)
+		? min(min(dot(ba * clamp(dot(ba, pa) / dot(ba, ba), 0., 1.) - pa, ba * clamp(dot(ba, pa) / dot(ba, ba), 0., 1.) - pa),
+			dot(cb * clamp(dot(cb, pb) / dot(cb, cb), 0., 1.) - pb, cb * clamp(dot(cb, pb) / dot(cb, cb), 0., 1.) - pb)),
+			dot(ac * clamp(dot(ac, pc) / dot(ac, ac), 0., 1.) - pc, ac * clamp(dot(ac, pc) / dot(ac, ac), 0., 1.) - pc))
+		: dot(n, pa) * dot(n, pa) / dot(n, n));
+}
+vec3 loc(vec3 p) { return vec3(dot(p, uF), dot(p, uL), p.z); }
+vec3 hloc(vec3 p) { p -= uBody[3].xyz; return vec3(dot(p, uH), dot(p, uHL), dot(p, uHU)); }
+
+int gLi, gAi; // kaki dan ruas ekor terdekat
+float gT, gL, gA, gH, gE, gB; // jarak tiap kelompok, untuk mewarnai
+float map(vec3 p) {
+	gT = smin(cap(p, uBody[0], uBody[1]).x, cap(p, uBody[1], uBody[2]).x, 6.);
+	vec4 nk = vec4(uBody[3].xyz - uH * 3., uBody[3].w * (.62 + .2 * uFluff));
+	gT = smin(gT, cap(p, vec4(uBody[2].xyz, uBody[2].w * .95), nk).x, 6.);
+	if (uFluff > .5) gT = smin(gT, length(p - mix(uBody[2].xyz, uBody[3].xyz, .38) - uF * 1.5) - 13.6 * uFluff, 7.);
+	vec3 q = hloc(p);
+	gH = length(q * vec3(1., .96, 1.05)) - uBody[3].w;
+	vec3 qa = vec3(q.x, abs(q.y), q.z);
+	gH = smin(gH, length(qa - vec3(2.5, 8.2, -5.)) - 9.6 - uFluff * 2.2, 6.);
+	gH = smin(gH, length((q - vec3(13.6, 0., -5.6)) * vec3(1., .8, 1.)) - 5.2, 5.);
+	gE = 1e3;
+	if (length(q - vec3(0., 0., 14.)) - 24. < gH + 3.) gE = min(tri(p, uEar[0], uEar[1], uEar[2]), tri(p, uEar[3], uEar[4], uEar[5])) - 1.5;
+	float d = smin(gT, smin(gH, gE, 4.), 3.);
+	gL = 1e3; gA = 1e3;
+	if (length(p - uLegB.xyz) - uLegB.w < d + 7.) for (int i = 0; i < 16; i += 4) {
+		float a = cap(p, uLeg[i], uLeg[i+1]).x, b = cap(p, uLeg[i+1], uLeg[i+2]).x, c = cap(p, uLeg[i+2], uLeg[i+3]).x;
+		float g = smin(smin(a, b, 4.), c, 3.);
+		if (g < gL) { gL = g; gLi = i; }
+	}
+	if (length(p - uTailB.xyz) - uTailB.w < d + 5.) {
+		float best = 1e3;
+		for (int i = 0; i < 7; i++) { float c = cap(p, uTail[i], uTail[i+1]).x; if (c < best) { best = c; gAi = i; } gA = smin(gA, c, 1.5); }
+	}
+	d = smin(d, gL, 7.);
+	d = smin(d, gA, 4.);
+	gB = uBell.w > 0. ? length(p - uBell.xyz) - uBell.w : 1e3;
+	return min(d, gB);
+}
+
+// Koordinat yang ikut bergerak dengan ekor: sepanjang ruas, lalu keliling.
+vec3 tailQ(vec3 p) {
+	vec3 a = uTail[gAi].xyz, ba = uTail[gAi+1].xyz - a, pa = p - a;
+	float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+	vec3 n = normalize(mix(uTailN[gAi], uTailN[gAi+1], h)), c = pa - ba * h;
+	return vec3(-(float(gAi) + dot(pa, ba) / dot(ba, ba)) * 7.4, dot(c, n), dot(c, cross(normalize(ba), n)));
+}
+// Koordinat bulu di titik p, menurut bagian yang terakhir paling dekat di map().
+vec3 furQ(vec3 p) {
+	float m = min(min(gT, gL), min(gA, gH));
+	return gA == m ? tailQ(p) + 40. : gH == m ? hloc(p) + 80. : gL == m ? loc(p - uLeg[gLi + 2].xyz) + float(gLi) * 9. : loc(p - uBody[1].xyz);
+}
+float band(float x, float w, float aa) { return 1. - smoothstep(w - aa, w + aa, abs(x)); }
+
+vec3 torso(vec3 p) {
+	vec2 a = cap(p, uBody[0], uBody[1]), b = cap(p, uBody[1], uBody[2]);
+	float t = a.x < b.x ? a.y * .5 : .5 + b.y * .5;
+	vec3 c = mix(mix(uBody[0].xyz, uBody[1].xyz, a.y), mix(uBody[1].xyz, uBody[2].xyz, b.y), step(b.x, a.x));
+	vec3 q = normalize(p - c), lp = loc(p - uBody[1].xyz);
+	float up = q.z, n = noise(lp * .16 + 7.);
+	t += uFluff * (noise(vec3(lp.x * .2, lp.y * 1.1, lp.z * .9 + lp.x * .5)) - .5) * .07;
+	vec3 col = cBase;
+	float ruff = smoothstep(4., 13., dot(p - uBody[2].xyz, normalize(uBody[3].xyz - uBody[2].xyz)));
+	if (uTabby > 0.) {
+		col = mix(col, cWarm, max(smoothstep(.1, -.7, up) * .8, ruff * .85));
+		float s = sin(t * 30. + n * 4.5 + up * 1.2) + (noise(lp * .3) - .5) * 1.7;
+		col = mix(col, cMark, smoothstep(.05, .8, s) * smoothstep(-.75, .0, up) * (.82 - ruff * .6));
+		col = mix(col, cMark, smoothstep(.72, 1., up) * .6 * (1. - ruff));
+	}
+	if (uPatch > 0.) {
+		col = mix(col, cMark, smoothstep(.53, .57, noise(lp * .075 + 2.3)));
+		col = mix(col, cMark2, smoothstep(.56, .6, noise(lp * .08 + 9.1)));
+	}
+	vec3 bd = normalize(p - uBody[2].xyz);
+	float bw = dot(bd, normalize(uF * .9 + vec3(0., 0., uSmall > 0. ? .38 : -.1)));
+	return mix(col, WHITE, uBib * smoothstep(uSmall > 0. ? .87 : .55, uSmall > 0. ? .92 : .66, bw + (noise(lp * .5) - .5) * .1));
+}
+vec3 legs(vec3 p) {
+	float best = 1e3, t = 0.; int id = 0;
+	for (int i = 0; i < 16; i += 4) for (int j = 0; j < 3; j++) { vec2 c = cap(p, uLeg[i+j], uLeg[i+j+1]); if (c.x < best) { best = c.x; t = float(j) + c.y; id = i / 4; } }
+	vec3 col = cBase;
+	if (uTabby > 0.) {
+		col = mix(cBase, cWarm, .35);
+		col = mix(col, cMark, smoothstep(.0, .75, sin(t * 11. + noise(loc(p - uLeg[id * 4 + 2].xyz) * .3) * 2.)) * .85);
+		col = mix(col, cMark, uFluff * smoothstep(1.9, 2.5, t) * .55);
+	}
+	if (uPatch > 0. && (id == 3 || id == 0)) col = id == 3 ? cMark : cMark2;
+	if (uPoint > 0.) col = mix(cBase, cMark, smoothstep(.9, 1.7, t));
+	float sock = smoothstep(1.45, 1.59, t);
+	if (uSmall > 0.) { // seperti di foto: ujung jari depan dan satu kaki belakang
+		vec3 q = loc(p - uLeg[id * 4 + 2].xyz);
+		float rag = (noise(q * 1.3 + float(id) * 5.) - .5) * 1.6;
+		sock = id == 0 ? smoothstep(1.75, 1.9, t + rag * .06) : id == 2 ? 0. : smoothstep(3.7, 4.5, q.x - max(q.z, 0.) * .35 + rag);
+		sock *= 1. - .75 * band(abs(q.y) - 1.35, .16, .12) * step(2., q.x) * step(q.z, 2.6); // sela jari
+	}
+	return mix(col, WHITE, uSocks * sock);
+}
+vec3 tailC(vec3 p) {
+	float best = 1e3, t = 0.;
+	for (int i = 0; i < 7; i++) { vec2 c = cap(p, uTail[i], uTail[i+1]); if (c.x < best) { best = c.x; t = (float(i) + c.y) / 7.; } }
+	vec3 col = cBase;
+	if (uTabby > 0.) {
+		col = mix(cBase, cWarm, .75 * (1. - t));
+		col = mix(col, cMark, smoothstep(-.1, .7, sin(t * 27. - 1.4 + noise(tailQ(p) * .35) * 1.4)) * .85);
+		col = mix(col, cMark, smoothstep(.76, .88, t));
+	}
+	if (uPoint > 0.) col = cMark;
+	if (uPatch > 0.) col = mix(cMark, cMark2, smoothstep(.45, .5, t));
+	return col;
+}
+vec3 headC(vec3 p, float aa, out float gloss) {
+	vec3 q = hloc(p), n = normalize(q);
+	float a = atan(n.y, n.x), b = asin(clamp(n.z, -1., 1.)), sa = abs(a), wob = noise(q * .35 + 3.);
+	gloss = 0.;
+	vec3 col = cBase;
+	if (uPoint > 0.) col = mix(cBase, cMark, 1. - smoothstep(.55, .95, length(vec2(a, (b + .12) * 1.1))));
+	if (uPatch > 0.) {
+		col = mix(col, cMark, 1. - smoothstep(.55, .6, length(vec2(a - .9, b - .75)) + wob * .1));
+		col = mix(col, cMark2, 1. - smoothstep(.55, .6, length(vec2(a + .95, b - .65)) + wob * .1));
+	}
+	if (uTabby > 0.) {
+		col = mix(col, cWarm, smoothstep(.8, 1.5, sa) * .7 * uFluff);
+		// Huruf M di dahi yang menyatu ke mahkota gelap.
+		float wdt = mix(.035, .085, smoothstep(.3, .95, b));
+		float st = max(band(sa - .1 - (b - .35) * .05, wdt, .03), band(sa - .33 - (b - .35) * .12, wdt * 1.1, .03));
+		st *= smoothstep(.34, .42, b + wob * .08);
+		st = max(st, smoothstep(.85, 1.05, b + wob * .15) * (1. - smoothstep(.5, .9, sa * cos(b) * 1.6)));
+		// Garis dari sudut mata dan pipi.
+		st = max(st, band(b - .1 - (sa - .8) * .22, .035, .025) * smoothstep(.72, .8, sa) * (1. - smoothstep(1.35, 1.6, sa)));
+		st = max(st, band(b + .24 - (sa - .8) * .1, .035, .025) * smoothstep(.78, .9, sa) * (1. - smoothstep(1.3, 1.5, sa)));
+		col = mix(col, cMark, st * .85);
+		// Batang hidung cokelat kemerahan.
+		col = mix(col, mix(cWarm, cNose, .35), uFluff * (1. - smoothstep(.09, .17, sa)) * (1. - smoothstep(.12, .32, b)) * .8);
+	}
+	if (uMuzzle > 0.) {
+		if (uSmall > 0.) { // kumis putih kecil dan setitik di hidung
+			col = mix(col, WHITE, 1. - smoothstep(.95, 1.08, length(vec2((sa - .16) / .165, (b + .385 + sa * .1) / .095))));
+			col = mix(col, WHITE, .8 * (1. - smoothstep(.8, 1.2, length(vec2(a / .035, (b + .13) / .05)))));
+		} else {
+			float mz = 1. - smoothstep(.92, 1.08, length(vec2(a / .4, (b + .5) / .26)));
+			if (uFluff < .5) mz = max(mz, 1. - smoothstep(.9, 1.1, length(vec2(a / .12, (b + .02) / .4))));
+			col = mix(col, WHITE, mz * mix(1., .92, uFluff));
+		}
+	}
+	// Mata: elips, dipotong kelopak atas yang sedikit miring.
+	vec2 e = vec2(sa - .46, b - .05);
+	float r = length(e / vec2(.235, .235)), ea = aa / .235;
+	float lid = mix(-.1 + e.x * e.x * 2.2, mix(.3, -.12 + e.x * .42, uLid), uOpen);
+	vec3 ink = vec3(.09, .07, .075);
+	vec3 rim = uDark > .5 ? mix(cBase, vec3(1.), .12) : mix(cBase, WHITE, .45);
+	if (uTabby > 0.) col = mix(col, rim, .7 * uOpen * (1. - smoothstep(1.2, 1.5, r)));
+	float in1 = (1. - smoothstep(1.14 - ea, 1.14 + ea, r)) * (1. - smoothstep(lid + .03 - aa, lid + .03 + aa, e.y)) * step(.2, uOpen);
+	float in2 = (1. - smoothstep(1. - ea, 1. + ea, r)) * (1. - smoothstep(lid - aa, lid + aa, e.y)) * step(.2, uOpen);
+	col = mix(col, ink, in1);
+	vec3 iris = mix(cEye * 1.12, cEye * .62, smoothstep(.2, 1., r + e.y * 1.4));
+	iris = mix(iris, ink, 1. - smoothstep(1. - ea * 2., 1. + ea * 2., length(e / vec2(mix(.085, .15, uExcite), .2))));
+	col = mix(col, iris, in2);
+	float sp = (1. - smoothstep(.045 - aa, .045 + aa, length(vec2(a - sign(a) * .46 + .07, e.y - mix(.09, .03, uLid))))) * in2;
+	col = mix(col, vec3(1.), sp);
+	gloss = in1;
+	if (uOpen < .2) col = mix(col, uDark > .5 ? vec3(.62, .58, .54) : ink, band(e.y - lid, .022, aa) * (1. - smoothstep(.2, .24, abs(e.x))));
+	// Hidung dan mulut.
+	vec2 nn = vec2(a, b + .235);
+	float ns = max(abs(nn.x) * .85 - nn.y * .55 - .055, nn.y - .04);
+	float ns2 = 1. - smoothstep(-aa, aa, ns);
+	vec3 lip = uDark > .5 && uSmall < .5 && uMuzzle < .5 ? vec3(.6, .55, .52) : vec3(.2, .12, .11);
+	float m = band(a, .012, aa) * step(-.37, b) * step(b, -.27);
+	m = max(m, band(length(vec2(sa - .085, b + .365)) - .085, .012, aa) * step(b, -.365) * step(sa, .17));
+	col = mix(col, lip, m * .8);
+	return mix(col, cNose, ns2);
+}
+vec3 earC(vec3 p, vec3 n) {
+	vec3 q = hloc(p), col = uPoint > 0. ? cMark : uPatch > 0. ? (q.y > 0. ? cMark : cMark2) : uTabby > 0. ? mix(cBase, cMark, .45 * uFluff + smoothstep(19., 25., q.z) * .4 * uFluff) : cBase;
+	int k = q.y > 0. ? 0 : 3;
+	vec3 m = mix(uEar[k], uEar[k+1], .5), t = uEar[k+2];
+	float h = clamp(dot(p - m, t - m) / dot(t - m, t - m), 0., 1.), w = length(uEar[k] - uEar[k+1]) * .5;
+	float side = abs(dot(p - m - (t - m) * h, normalize(uEar[k+1] - uEar[k]))) / (w * (1. - h) + .01);
+	float inn = (1. - smoothstep(.62, .82, side)) * (1. - smoothstep(.68, .84, h)) * smoothstep(.1, .5, dot(n, uH));
+	vec3 pink = uDark > .5 ? vec3(.42, .29, .3) : mix(vec3(.89, .66, .62), WHITE, .3 * uFluff);
+	return mix(col, pink, inn);
+}
+
+// Rentang sinar yang melewati sebuah bola pembungkus.
+void span(vec3 org, vec4 b, inout vec2 r) { vec3 q = b.xyz - org; float m = dot(q, V), h = b.w * b.w - dot(q, q) + m * m; if (h > 0.) { h = sqrt(h); r = vec2(max(r.x, m + h), min(r.y, m - h)); } }
+// Panjang bulu di titik p, dari jarak kelompok yang terakhir dihitung map().
+float furLen(vec3 p) {
+	if (uFluff < .5) return 0.;
+	vec4 g = vec4(gT, gL, gA, gH), w = exp(-.7 * (g - min(min(g.x, g.y), min(min(g.z, g.w), gE))));
+	float we = exp(-1.4 * max(gE - min(min(g.x, g.y), min(g.z, g.w)), -4.));
+	float face = mix(4.6, .5, smoothstep(-4., 7., hloc(p).x));
+	return dot(w, vec4(5.2, 1.8, 5.8, face)) / (dot(w, vec4(1.)) + we);
+}
+vec3 normalAt(vec3 p) {
+	vec2 e = vec2(1., -1.) * .35;
+	return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+}
+void main() {
+	vec2 uv = gl_FragCoord.xy * uPx;
+	vec2 s = vec2(uv.x - ${W0}., uv.y - ${BOT}.); // satuan kucing, y ke atas di layar
+	vec3 org = vec3(s.x, 0., 0.) + SU * s.y, p;
+	vec2 r = vec2(-1e3, 1e3); span(org, uBodyB, r); span(org, uLegB, r); span(org, uTailB, r);
+	float t = r.x, md = 1e3, d = 0., A = 0., tip = 1.;
+	vec3 near = org, n = V, lean = V, skin = org; bool hit = false, inFur = false, picked = false;
+	if (t > -1e3) for (int i = 0; i < 80; i++) {
+		p = org + V * t;
+		d = map(p);
+		float L = d < 9. ? furLen(p) * smoothstep(.2, 2.5, gB) : 0.;
+		if (d - L * .7 < md) { md = d - L * .7; near = p; }
+		if (d < .05) { hit = true; break; }
+		if (d < L) { // di dalam bulu: helai berujung runcing, rebah ke belakang
+			if (!inFur) { n = normalAt(p); map(p); lean = normalize(n + (gA < min(gT, gL) ? normalize(uTail[gAi+1].xyz - uTail[gAi].xyz) * .9 : -uF * .75 - vec3(0., 0., .55))); inFur = true; }
+			vec3 root = p - lean * d / max(dot(lean, n), .35), q = furQ(root);
+			float len = L * (.45 + .75 * noise(q * .3 + 11.)), h = d / len;
+			float a = smoothstep(0., .25, noise(q * .62 + 5.) * .65 + noise(q * 1.5) * .45 - .06 - h * .8);
+			if (a > 0.) {
+				A += (1. - A) * a * .55;
+				if (!picked && A > .4) { picked = true; skin = root; tip = min(h, 1.); }
+				if (A > .97) break;
+			}
+			t -= clamp(d * .4, .4, 1.);
+		} else { inFur = false; t -= max((d - L) * .88, uFluff > .5 ? .22 : .04); }
+		if (t < r.y) break;
+	}
+	// Sinar yang menyerempet tepi memakai titik terdekatnya, supaya tepinya halus.
+	float cover = uFluff > .5 ? (hit || (t > r.y && d < 1.5) ? 1. : A) : hit || (t > r.y && d < .6) ? 1. : clamp(1. - md / uPx, 0., 1.);
+	if (cover > .01) {
+		if (picked) p = skin; else { if (!hit) p = near; tip = 0.; n = normalAt(p); }
+		hit = true;
+	} else cover = 0.;
+	// Bayangan lembut di lantai.
+	float gt = -s.y * ${CP} / ${SP};
+	vec3 g = org + V * gt;
+	vec4 sa = vec4(uBody[0].xy, 0., 0.), sb = vec4(uBody[2].xy, 0., 0.);
+	float sh = .24 * (1. - smoothstep(3., 19., cap(vec3(g.xy, 0.), sa, sb).x));
+	vec4 res = vec4(vec3(.1, .17, .13) * sh, sh);
+	// Tepi stiker: md adalah jarak ke siluet di layar.
+	float edge = 1. - smoothstep(2.5 - uPx, 2.5 + uPx, md);
+	res = mix(res, vec4(1.), edge);
+	if (hit) {
+		float ao = clamp(.35 + .65 * map(p + n * 5.) / 5., 0., 1.);
+		map(p);
+		float m = min(min(min(gT, gL), min(gA, gH)), gE), k = 1.1, gloss = 0.;
+		vec4 w = exp(-k * (vec4(gT, gL, gA, gH) - m)); float we = exp(-k * 2. * (gE - m));
+		vec3 col = vec3(0.);
+		if (w.x > .02) col += w.x * torso(p);
+		if (w.y > .02) col += w.y * legs(p);
+		if (w.z > .02) col += w.z * tailC(p);
+		if (w.w > .02) col += w.w * headC(p, uPx / uBody[3].w, gloss);
+		if (we > .02) col += we * earC(p, n);
+		w *= step(.02, w); we *= step(.02, we);
+		col /= dot(w, vec4(1.)) + we;
+		vec3 lp = furQ(p);
+		float fur = noise(lp * vec3(.5, 1.7, 1.3)) - .5 + .6 * (noise(lp * vec3(1.1, 3.1, 2.6)) - .5);
+		vec3 fl = vec3(lp.x * .22 - lp.z * .16, lp.y * .95, lp.z * .75 + lp.x * .6); // jambul searah rebah bulu
+		fur += uFluff * .75 * (noise(fl) - .5);
+		col *= 1. + fur * (.1 + .3 * uFluff) * (1. - gloss);
+		col *= mix(1., mix(.72, 1.28, tip), uFluff * step(.5, uFluff) * (1. - gloss)); // pangkal gelap, ujung terang
+		if (gB < m && !picked) { col = cBell; col = mix(col, col * .35, band(dot(p - uBell.xyz, SU) + .7, .28, .15)); }
+		float dif = dot(n, normalize(vec3(-.45, .55, .85))) * .5 + .5;
+		float light = mix(.5, 1.13, dif) * mix(.62, 1., ao);
+		col = col * mix(light, 1., gloss * .8) * mix(vec3(.9, .86, .98), vec3(1.), light);
+		float fres = pow(1. - max(dot(n, V), 0.), 3.);
+		col += fres * mix(.05, .16, uDark) * vec3(1., .96, .9) * (1. - gloss);
+		if (gB < m && !picked) col += pow(max(dot(n, normalize(vec3(-.35, .7, .8))), 0.), 24.) * .7;
+		res = mix(res, vec4(clamp(col, 0., 1.), 1.), cover);
+	}
+	// Kumis melengkung, di ruang layar.
+	float wh = 0.;
+	for (int i = 0; i < 12; i++) {
+		vec2 a = uWh[i].xy, b = uWh[i].zw - a, c = s - a; float h = clamp(dot(c, b) / dot(b, b), 0., 1.);
+		float taper = (float(i % 2) + h) * .5;
+		wh = max(wh, uWhA[i / 6] * (1. - smoothstep(.0, uPx, length(c - b * h) - mix(.32, .1, taper))) * mix(1., .75, taper));
+	}
+	vec3 wc = hit ? vec3(1., .99, .96) : vec3(.42, .4, .38);
+	o = mix(res, vec4(wc, 1.), wh);
+}`
+
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' })
+const U = {}
+if (gl) {
+	const prog = gl.createProgram()
+	for (const [type, src] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.), 0., 1.); }'], [gl.FRAGMENT_SHADER, FRAG]]) {
+		const sh = gl.createShader(type)
+		gl.shaderSource(sh, src); gl.compileShader(sh)
+		if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh))
+		gl.attachShader(prog, sh)
+	}
+	gl.linkProgram(prog); gl.useProgram(prog)
+	gl.bindVertexArray(gl.createVertexArray())
+	for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
+		const n = gl.getActiveUniform(prog, i).name
+		U[n.replace('[0]', '')] = gl.getUniformLocation(prog, n)
+	}
+} else document.getElementById('hint').textContent = 'Browser ini belum mendukung WebGL 2, jadi kucingnya tidak bisa tampil. Coba Chrome atau Safari terbaru.'
+
+const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255] }
+function paint() {
+	if (!gl) return
+	const base = rgb(coat.base), set = (n, v) => gl.uniform1f(U[n], v)
+	gl.uniform3fv(U.cBase, base)
+	gl.uniform3fv(U.cWarm, coat.warm ? rgb(coat.warm) : mix3(base, [1, 0.93, 0.82], 0.35))
+	for (const [n, k] of [['cMark', 'mark'], ['cMark2', 'mark2'], ['cEye', 'eye'], ['cNose', 'nose']]) gl.uniform3fv(U[n], rgb(coat[k]))
+	gl.uniform3fv(U.cBell, rgb(coat.bell || '#d6a93c'))
+	set('uTabby', +(coat.pattern === 'tabby')); set('uPatch', +(coat.pattern === 'patch')); set('uPoint', +(coat.pattern === 'point'))
+	set('uMuzzle', +coat.muzzle); set('uBib', +coat.bib); set('uSocks', +coat.socks); set('uSmall', +coat.small)
+	set('uFluff', coat.fluff); set('uLid', coat.lid)
+	set('uDark', +(dot(base, [0.3, 0.59, 0.11]) < 0.35))
+}
+const ball = (pts) => { // bola pembungkus, supaya piksel jauh tidak menghitung kaki dan ekor
+	const c = [0, 1, 2].map((i) => (min(...pts.map((p) => p[i])) + max(...pts.map((p) => p[i]))) / 2)
+	return [...c, max(...pts.map((p) => hypot(...add(p, c, -1)) + p[3])) + 3 + coat.fluff * 5]
+}
+
+let quality = 1, slow = 0
+function draw(k, now) {
+	const S = coat.size, F = coat.fluff, R = 17
+	const w = W0 * 2 * S, h = (TOP + BOT) * S, scale = min(devicePixelRatio || 1, 2, mix(520, 385, coat.fluff) / w) * quality
+	const pw = Math.round(w * scale), ph = Math.round(h * scale)
+	if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph }
+	canvas.style.width = w + 'px'; canvas.style.height = h + 'px'
+	canvas.style.transform = `translate3d(${cat.x - W0 * S}px, ${cat.y - TOP * S}px, 0)`
+	if (!gl) return
+	gl.viewport(0, 0, pw, ph)
+	gl.uniform1f(U.uPx, (TOP + BOT) / ph)
+
+	const fat = mix(0.95, 1.2, F), br = k.breath * 0.3
+	gl.uniform4fv(U.uBody, [...k.pelvis, 12 * fat + br, ...k.mid, 11.8 * fat + br, ...k.chest, 10.8 * fat + br, ...k.head, R])
+	const leg = k.legs.flatMap((L) => {
+		const m = mix(0.94, 1.22, F)
+		return [[...L.hip, (L.front ? 5.6 : 8) * m], [...L.knee, 4.9 * m], [...L.paw, 4.2 * m * (1 + L.splat)], [...L.toe, 4.4 * m * (1 + L.splat)]]
+	})
+	gl.uniform4fv(U.uLeg, leg.flat()); gl.uniform4fv(U.uLegB, ball(leg))
+	const tail = k.tail.map((p, i) => [...p, mix(3.7 - i * 0.1, 3.8 + sin((i / 7) ** 0.9 * PI * 0.94) * 3.4, F)])
+	gl.uniform3fv(U.uTailN, k.tailN.flat()); gl.uniform4fv(U.uTail, tail.flat()); gl.uniform4fv(U.uTailB, ball(tail))
+
+	const at = (a, b, c) => add(add(add(k.head, k.h, a), k.hl, b), k.hu, c), droop = cat.w.sleep * 2
+	const ear = (s) => [at(1.5, s * 3.4, 14.4), at(-1, s * 16, 6.6), at(1 - droop, s * (15 + droop), 24.5 - droop)]
+	const ears = [...ear(1), ...ear(-1)]
+	gl.uniform3fv(U.uEar, ears.flat())
+	gl.uniform4fv(U.uBodyB, ball([[...k.pelvis, 15], [...k.mid, 15], [...k.chest, 14], [...k.head, 20], ...ears.map((e) => [...e, 2])]))
+	for (const [n, v] of [['uF', k.f], ['uL', k.l], ['uH', k.h], ['uHL', k.hl], ['uHU', k.hu]]) gl.uniform3fv(U[n], v)
+	const neck = add(mix3(k.chest, k.head, 0.45), norm(add(k.f, UP, -0.45)), 11.5 * fat + F * 5)
+	gl.uniform4fv(U.uBell, [...neck, coat.bell ? 2.5 + F * 0.4 : 0])
+
+	const wh = []
+	for (const s of [1, -1]) for (const q of [1, 0, -1]) {
+		const pts = [at(15, s * 5, -5 + q * 1.4), at(14, s * 14, -4.5 + q * 3.2), at(10, s * 24, -7.5 + q * 5)].map((p) => { const [x, y] = proj(p); return [x, -y] })
+		wh.push(...pts[0], ...pts[1], ...pts[1], ...pts[2])
+	}
+	gl.uniform4fv(U.uWh, wh)
+	gl.uniform1fv(U.uWhA, [1, -1].map((s) => smooth(dot(norm(add(k.h, k.hl, s * 0.55)), VIEW), 0.02, 0.3)))
+
+	const blink = max(0, 1 - abs(now - cat.blinkAt - 0.08) / 0.08)
+	gl.uniform1f(U.uOpen, (1 - blink) * (1 - smooth(cat.w.sleep, 0.2, 0.7)))
+	gl.uniform1f(U.uExcite, cat.excite = mix(cat.excite ?? 0, cat.going || cat.stomps.length ? 1 : 0, 0.15))
+	gl.drawArrays(gl.TRIANGLES, 0, 3)
+}
+
+function thump() { // riak dan garis kecil di lantai, di bawah telapak
+	const e = document.createElement('div'), n = [200, 170, 140, 40, 10, -20]
+	e.className = 'thump'
+	e.style.cssText = `left:${mouse.x}px;top:${mouse.y}px;--s:${coat.size}`
+	e.innerHTML = '<svg viewBox="-30 -30 60 60"><ellipse rx="15" ry="7.5"/>' + n.map((a) => {
+		const x = cos(a * PI / 180), y = sin(a * PI / 180) * 0.55
+		return `<path d="M${x * 19} ${y * 19}L${x * 26} ${y * 26}"/>`
+	}).join('') + '</svg>'
+	e.onanimationend = () => e.remove()
+	document.body.append(e)
+}
+function snore() {
+	const [x, y] = proj([0, 0, 0]), z = document.createElement('i')
+	z.className = 'z'; z.textContent = 'z'
+	z.style.left = cat.x + (x + 26) * coat.size + 'px'; z.style.top = cat.y + (y - 34) * coat.size + 'px'
+	z.onanimationend = () => z.remove()
+	document.body.append(z)
+}
+
+// ---------- Masukan ----------
+const move = (e) => {
+	mouse.x = e.clientX; mouse.y = e.clientY
+	document.documentElement.classList.toggle('touch', e.pointerType === 'touch')
+	const s = cat.stomps.at(-1)
+	if (s?.up === Infinity) { s.x = mouse.x; s.y = mouse.y } // tombol masih ditahan: telapak ikut kursor
+}
+addEventListener('pointermove', move)
+document.getElementById('stage').addEventListener('pointerdown', (e) => {
+	move(e)
+	release()
+	cat.paw = -cat.paw
+	const now = performance.now() / 1000
+	cat.stomps.push({ t: now, up: e.button === 0 ? Infinity : now, x: mouse.x, y: mouse.y, leg: cat.paw > 0 ? 'fl' : 'fr' })
+})
+function release() { for (const s of cat.stomps) s.up = min(s.up, performance.now() / 1000) }
+for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, release)
+
+const form = document.getElementById('form'), title = document.getElementById('title')
+const FLAGS = ['muzzle', 'bib', 'socks', 'bob'], VALUES = ['name', 'pattern', 'base', 'mark', 'mark2', 'eye', 'nose', 'cursor']
+for (const [id, [name]] of Object.entries(CURSORS)) {
+	const b = document.createElement('label')
+	b.innerHTML = `<input type="radio" name="cursor" value="${id}">${id === 'arrow' ? '' : `<img src="${cursorURL(id)}" alt="">`}${name}`
+	document.getElementById('cursors').append(b)
+}
+// Kursor bawaan browser yang diganti gambarnya, jadi tidak ada delay. Bendanya baru
+// digambar di halaman saat terinjak (supaya berada di bawah telapak) dan di layar sentuh.
+const item = document.getElementById('item'), root = document.documentElement
+function showItem(now) {
+	const s = cat.stomps.at(-1), p = s && press(s, now)
+	const flat = Boolean(p && s.hit && p.reach > 0.4 && hypot(mouse.x - s.x, mouse.y - s.y) < 3)
+	root.classList.toggle('flat', flat)
+	// Gepeng dan melebar sampai terlihat di pinggir telapak, seberapa pun besar kucingnya.
+	const amount = flat ? p.reach : 0, big = mix(1, max(1, coat.size / 1.1), amount), squash = amount * (0.22 + p?.hit * 0.25 || 0)
+	item.style.transform = `translate(${mouse.x}px, ${mouse.y + amount * 3 * coat.size}px) scale(${big * (1 + squash * 1.5)}, ${big * (1 - squash)})`
+}
+function show() {
+	for (const k of [...VALUES, 'size']) form.elements[k].value = coat[k]
+	for (const k of FLAGS) form.elements[k].checked = coat[k]
+	form.elements.fluff.checked = coat.fluff > 0.5
+	apply()
+}
+function apply() {
+	if (!CURSORS[coat.cursor]) coat.cursor = 'arrow'
+	const own = coat.cursor !== 'arrow'
+	root.classList.toggle('own', own)
+	root.style.setProperty('--cursor', own ? `url("${cursorURL(coat.cursor)}") 16 16, auto` : 'auto')
+	if (own) item.src = cursorURL(coat.cursor)
+	title.textContent = coat.name.trim() || 'Kucingku'
+	for (const el of form.querySelectorAll('[data-for]')) el.hidden = !el.dataset.for.split(' ').includes(coat.pattern)
+	paint()
+	try { localStorage.setItem(KEY, JSON.stringify(coat)) } catch {}
+}
+form.addEventListener('input', (e) => {
+	for (const k of VALUES) coat[k] = form.elements[k].value
+	for (const k of FLAGS) coat[k] = form.elements[k].checked
+	if (e.target.name === 'fluff') coat.fluff = e.target.checked ? 1 : 0.15
+	if (e.target.name === 'base') coat.warm = ''
+	coat.size = Number(form.elements.size.value)
+	apply()
+})
+form.addEventListener('submit', (e) => e.preventDefault())
+for (const [id, set] of [['mine', MINE], ['presets', PRESETS]]) for (const [name, p] of Object.entries(set)) {
+	const b = document.createElement('button')
+	b.type = 'button'; b.textContent = name
+	b.onclick = () => { coat = { ...coat, ...p }; show() }
+	document.getElementById(id).append(b)
+}
+if (innerWidth <= 640) panel.open = false
+show()
+
+let last = performance.now() / 1000
+function frame(ms) {
+	const now = ms / 1000, gap = now - last, dt = clamp(gap, 0.001, 0.1)
+	last = now
+	// GPU lemah: turunkan resolusi gambar, jangan biarkan gerakannya tersendat.
+	slow = mix(slow, min(gap, 0.25), 0.06)
+	if (slow > 0.024 && quality > 0.35) { quality *= slow > 0.05 ? 0.6 : 0.85; slow = 0.016 }
+	step(dt, now)
+	showItem(now)
+	draw(solve(dt, now), now)
+	requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+}
+</script>
+</body>
+</html>
